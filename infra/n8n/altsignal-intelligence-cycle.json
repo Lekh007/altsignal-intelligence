@@ -1,0 +1,126 @@
+{
+  "name": "AltSignal - Government Demand Intelligence Cycle",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "scheduled-refresh",
+      "name": "Scheduled Refresh",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-900, 100]
+    },
+    {
+      "parameters": {},
+      "id": "manual-demo",
+      "name": "Manual Demo Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-900, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "sector-code", "name": "sector_code", "value": "5415", "type": "string" },
+            { "id": "sector-name", "name": "sector_name", "value": "Computer Systems Design and Related Services", "type": "string" },
+            { "id": "regulatory-terms", "name": "regulatory_terms", "value": "={{ ['AI procurement', 'federal contracts'] }}", "type": "array" },
+            { "id": "as-of-date", "name": "as_of_date", "value": "={{ $now.toISODate() }}", "type": "string" },
+            { "id": "question", "name": "question", "value": "What changed in federal demand, macro context, and regulatory catalysts for this sector?", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sector-config",
+      "name": "Sector Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-660, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALTSIGNAL_API_BASE_URL }}/api/altsignal/refresh",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ sector_code: $json.sector_code, sector_name: $json.sector_name, regulatory_terms: $json.regulatory_terms, as_of_date: $json.as_of_date }) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "refresh-sources",
+      "name": "Refresh Sources",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-400, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALTSIGNAL_API_BASE_URL }}/api/altsignal/evaluate",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ snapshot_id: $json.snapshot_id }) }}",
+        "options": { "timeout": 180000 }
+      },
+      "id": "evaluate-model",
+      "name": "Evaluate PyTorch Model",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-130, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALTSIGNAL_API_BASE_URL }}/api/altsignal/brief",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ snapshot_id: $('Refresh Sources').item.json.snapshot_id, question: $('Sector Configuration').item.json.question }) }}",
+        "options": { "timeout": 180000 }
+      },
+      "id": "generate-brief",
+      "name": "Generate Verified Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [140, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "if (!$json.verified) { throw new Error(`AltSignal evidence gate refused the brief: ${$json.verification_errors.join('; ')}`); }\nconst required = ['latest_sector_signals', 'model_evaluation', 'search_regulations'];\nconst missing = required.filter((tool) => !$json.tool_trace.includes(tool));\nif (missing.length) { throw new Error(`Missing LangChain tool evidence: ${missing.join(', ')}`); }\nreturn [{ json: { status: 'verified', title: $json.title, answer: $json.answer, citations: $json.citations, tool_trace: $json.tool_trace, completed_at: new Date().toISOString() } }];"
+      },
+      "id": "evidence-gate",
+      "name": "Evidence Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [410, 200]
+    }
+  ],
+  "connections": {
+    "Scheduled Refresh": { "main": [[{ "node": "Sector Configuration", "type": "main", "index": 0 }]] },
+    "Manual Demo Run": { "main": [[{ "node": "Sector Configuration", "type": "main", "index": 0 }]] },
+    "Sector Configuration": { "main": [[{ "node": "Refresh Sources", "type": "main", "index": 0 }]] },
+    "Refresh Sources": { "main": [[{ "node": "Evaluate PyTorch Model", "type": "main", "index": 0 }]] },
+    "Evaluate PyTorch Model": { "main": [[{ "node": "Generate Verified Brief", "type": "main", "index": 0 }]] },
+    "Generate Verified Brief": { "main": [[{ "node": "Evidence Gate", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "4ddaa35e-4a8f-4f4a-b8f5-fc8c64bde2a7",
+  "meta": { "templateCredsSetupCompleted": true },
+  "tags": []
+}
