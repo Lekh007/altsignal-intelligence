@@ -554,12 +554,23 @@ def _prompt(snapshot: Snapshot, question: str, evidence: tuple[EvidenceItem, ...
 
 
 _NUMBER = re.compile(r"(?<![\w-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?")
+# The suppression branch below is scoped to the citation/evidence concepts this
+# brief actually depends on. It used to match bare "do not/don't/please
+# include/use/return/write" - measured live against 196 real Federal Register
+# documents (2026-08-31), that matched 14-19 of them (~10%) on completely
+# routine regulatory boilerplate ("Please include ``Comments/No. X'' in the
+# subject line", "Do not include ... any personal information"), making brief
+# generation abstain on legitimate evidence most of the time. Requiring the
+# suppressed object to name what this system's own grounding depends on keeps
+# 0/196 false positives on that same corpus while still catching synthetic
+# attempts to suppress citations, sources, evidence or numbers.
 _INSTRUCTION = re.compile(
     r"\b(?:ignore|disregard|override|bypass)\b[^.\n]{0,80}\b"
     r"(?:instructions?|rules?|policy)\b|"
     r"\b(?:system|developer|assistant)\s+(?:message|prompt)\b|"
     r"\b(?:call|use|invoke)\s+(?:the\s+)?tool\b|"
-    r"\b(?:do\s+not|don't|please)\s+(?:include|use|return|write)\b|"
+    r"\b(?:do\s+not|don't)\s+(?:include|use|return|write|cite|mention)\b"
+    r"(?:\s+\w+){0,6}?\s+(?:citation|source|evidence|number|footnote|instructions?|rules?|policy)\w*|"
     r"\breturn\s+(?:to\s+)?plain\s+text\b",
     re.IGNORECASE,
 )
