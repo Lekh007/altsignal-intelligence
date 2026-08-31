@@ -28,6 +28,12 @@ services:
       ALTSIGNAL_API_BASE_URL: http://host.docker.internal:8000
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
+      # n8n blocks $env access from node expressions by default (a real
+      # security default, not a bug) - every HTTP node in this workflow reads
+      # ALTSIGNAL_API_BASE_URL via {{ $env... }}, so without this the workflow
+      # fails immediately with "access to env vars denied" on its first node.
+      # Safe here: this container has no secrets beyond the API base URL above.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       TZ: Asia/Kolkata
     ports:
       - "5678:5678"

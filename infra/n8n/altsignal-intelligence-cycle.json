@@ -1,4 +1,5 @@
 {
+  "id": "altsignal-government-demand-intelligence-cycle",
   "name": "AltSignal - Government Demand Intelligence Cycle",
   "nodes": [
     {
@@ -55,7 +56,7 @@
         "contentType": "raw",
         "rawContentType": "application/json",
         "body": "={{ JSON.stringify({ sector_code: $json.sector_code, sector_name: $json.sector_name, regulatory_terms: $json.regulatory_terms, as_of_date: $json.as_of_date }) }}",
-        "options": { "timeout": 120000 }
+        "options": { "timeout": 300000 }
       },
       "id": "refresh-sources",
       "name": "Refresh Sources",
