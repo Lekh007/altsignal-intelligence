@@ -1,25 +1,46 @@
 # AltSignal Intelligence
 
-A local-first GenAI workbench for analysts tracking government demand, macro conditions,
-and regulatory activity. It collects keyless US public data, builds reproducible sector
-snapshots, evaluates a small PyTorch obligations forecast, retrieves regulatory evidence
-with FAISS, and drafts cited research briefs with a local Ollama model.
+**A research workbench for government demand, macro conditions and regulatory activity — where a
+brief is not released until a deterministic verifier clears it.**
 
-No paid API or hosted LLM is required. The complete fixture-backed demonstration runs
-offline on a laptop.
+It collects keyless US public data, builds reproducible sector snapshots with immutable lineage,
+evaluates a leakage-aware PyTorch forecast against real baselines, retrieves regulatory evidence
+with FAISS, and drafts cited briefs with a local Ollama model. No paid API, no hosted LLM. The
+complete fixture-backed demonstration runs offline on a laptop.
 
-## What it demonstrates
+[![CI](https://github.com/Lekh007/altsignal-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/Lekh007/altsignal-intelligence/actions/workflows/ci.yml)
 
-- keyless adapters for USAspending, Federal Register, BLS, Treasury Fiscal Data, and the
-  World Bank, with freshness, caveats, checksums, and bounded retry behavior;
-- content-addressed raw-response storage and immutable snapshot lineage;
-- a leakage-aware PyTorch forecasting evaluation against last-value and seasonal-naive
-  baselines, with checkpoint hashes and optional MLflow tracking;
-- LangChain structured tools, local FAISS retrieval, and Ollama-based brief generation;
-- a deterministic verifier that rejects unsupported numbers, unknown citations,
-  post-as-of evidence, prompt-injection-like source text, and investment-advice language;
-- FastAPI, React/TypeScript, Recharts/Plotly, PostgreSQL, and an importable n8n workflow;
-- a deterministic retrieval evaluation reporting Recall@k, MRR, and latency.
+## The release gate
+
+The distinctive part is what the system refuses to publish. Before any generated brief is
+released, a deterministic verifier — Python, not a prompt instruction — rejects it for any of:
+
+| Rejection | Why it matters |
+|---|---|
+| A number not supported by tool evidence | the model narrates; it never computes |
+| A citation to an unknown source | no claim ships unsourced |
+| Evidence dated **after** the snapshot's as-of date | look-ahead leakage, the classic silent failure in any backtested signal |
+| Prompt-injection-like text in a retrieved source | retrieved text is untrusted data, never instructions |
+| Investment-advice phrasing | this is a research aid, and the boundary is enforced rather than disclaimed |
+
+The third row is the one most demos get wrong. A snapshot has an as-of date, and evidence
+published after it cannot be used to explain it — enforced mechanically, not by convention.
+
+## Forecasting that doesn't cheat
+
+The PyTorch obligations forecast is evaluated **walk-forward** against two honest baselines —
+last-value and seasonal-naive — with MAE, RMSE and directional accuracy, plus checkpoint hashes
+and optional MLflow lineage. Beating a last-value baseline is the minimum bar a forecast has to
+clear to mean anything, and most portfolio forecasting demos never state whether they do.
+
+The model forecasts **sector obligations**, not asset returns or security prices.
+
+## Keyless public data, with provenance
+
+Five adapters — USAspending, Federal Register, BLS, Treasury Fiscal Data, World Bank — each with
+freshness metadata, documented caveats, checksums and bounded retry. Raw responses are
+content-addressed and snapshots are immutable, so a result can be traced back to the exact bytes
+that produced it. BLS access is locally capped to respect its unauthenticated daily limit.
 
 ## Architecture
 
@@ -32,10 +53,7 @@ React workbench ──► FastAPI application
 n8n (optional) ──► the same refresh / evaluate / brief HTTP interfaces
 ```
 
-## Quick start
-
-Requirements: Python 3.12, `uv`, Node.js, Docker Desktop, and optionally Ollama with
-`llama3.1:8b`.
+## Run it
 
 ```powershell
 Copy-Item .env.example .env
@@ -49,17 +67,10 @@ $env:MODEL_PROVIDER = 'deterministic'
 uv run uvicorn vichara_portfolio.main:app --port 8000
 ```
 
-In a second terminal:
+Then `cd frontend; npm install; npm run dev` and open `http://127.0.0.1:5173/altsignal`.
 
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://127.0.0.1:5173/altsignal`.
-
-Run the complete offline acceptance flow:
+The complete offline acceptance flow, which produces the forecast and retrieval-evaluation
+artifacts (Recall@k, MRR, latency):
 
 ```powershell
 cd backend
@@ -68,23 +79,10 @@ uv run python scripts/altsignal_demo.py
 uv run python scripts/altsignal_retrieval_eval.py
 ```
 
-To use live public APIs, set `ALTSIGNAL_SOURCE_MODE=live` and
-`EXTERNAL_NETWORK_ENABLED=true`. BLS access is locally capped to respect its unauthenticated
-daily limit.
+Set `ALTSIGNAL_SOURCE_MODE=live` and `EXTERNAL_NETWORK_ENABLED=true` to use the real public APIs.
 
-## Quality gates
-
-```powershell
-cd backend
-uv run pytest
-uv run ruff check src tests scripts
-uv run mypy src scripts
-
-cd ..\frontend
-npm test -- --run
-npm run build
-npx playwright test
-```
+The full gates — `ruff`, `mypy --strict`, `pytest` (109 passing), `vitest`, production build —
+run in [CI](.github/workflows/ci.yml) on every push and need no network, database or GPU.
 
 ## Documentation
 
@@ -94,11 +92,13 @@ npx playwright test
 
 ## Honest limitations
 
-- This is an analyst research aid, not investment advice or a production forecasting
-  service.
-- Public datasets can be revised; historical evaluation should be interpreted as a
-  portfolio demonstration unless vintages are independently archived and reviewed.
-- The forecast models sector obligations rather than asset returns or security prices.
-- Generated briefs are only released after deterministic validation, but the verifier is
-  deliberately narrower than a general factual-entailment system.
-- Live-source availability and latency are controlled by the upstream government services.
+- An analyst research aid, not investment advice and not a production forecasting service.
+- **No evaluation artifact is committed to this repository.** The retrieval and forecast metrics
+  are computed by the scripts above; unlike the golden-set reports in the sibling BondLens and
+  InvestRAG projects, no run of them is checked in, so the numbers are reproducible but not yet
+  citable from here.
+- Public datasets get revised. Historical evaluation should be read as a demonstration unless
+  vintages are independently archived and reviewed.
+- The verifier is deliberately narrower than a general factual-entailment system — it catches the
+  five failure classes above, not arbitrary false prose.
+- Live-source availability and latency belong to the upstream government services.
